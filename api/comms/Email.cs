@@ -18,7 +18,7 @@ namespace Boltzenberg.Functions.Comms
                 ContactFromName,
                 [new Tuple<string, string>("Jon Rosenberg", "jon.p.rosenberg@gmail.com")],
                 "Mail Check",
-                "Mail is still working!"
+                "Mail is still working!\nThis second line checks that line breaks survive."
                 );
         }
 
