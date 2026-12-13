@@ -50,7 +50,19 @@ namespace Boltzenberg.Functions.Comms
                 body);
         }
 
-        private static async Task<bool> SendAsync(string fromName, IEnumerable<Tuple<string, string>> toAddresses, string subject, string body)
+        // Converts plain text to HTML: escapes markup, then turns line breaks
+        // (\r\n, \r or \n, independent of the host OS) into <br>.
+        public static string ToHtml(string body)
+        {
+            string encoded = System.Net.WebUtility.HtmlEncode(body);
+            return encoded
+                .Replace("\r\n", "\n")
+                .Replace("\r", "\n")
+                .Replace("\n", "<br>");
+        }
+
+        // Builds the MailJet request JSON. Sends both an HTML and a plain-text part.
+        public static string BuildPayloadJson(string fromName, IEnumerable<Tuple<string, string>> toAddresses, string subject, string body)
         {
             // Convert tuples → MailJet "To" objects 
             var toList = toAddresses.Select(t => new 
@@ -69,13 +81,18 @@ namespace Boltzenberg.Functions.Comms
                         From = new { Email = FromAddress, Name = fromName },
                         To = toList,
                         Subject = subject,
-                        HTMLPart = body.Replace(Environment.NewLine, "<br>")
+                        TextPart = body,
+                        HTMLPart = ToHtml(body)
                     }
                 }
             };
 
-            // Serialize to JSON
-            string json = System.Text.Json.JsonSerializer.Serialize(payload);
+            return System.Text.Json.JsonSerializer.Serialize(payload);
+        }
+
+        private static async Task<bool> SendAsync(string fromName, IEnumerable<Tuple<string, string>> toAddresses, string subject, string body)
+        {
+            string json = BuildPayloadJson(fromName, toAddresses, subject, body);
 
             // Build the request
             var request = new HttpRequestMessage(HttpMethod.Post, MailJetUrl)
