@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Review Non-Senders</title>
+  <link rel="stylesheet" href="/shared.css">
+  <style>
+    #reviewList { list-style: none; padding: 0; }
+    #reviewList li { padding: 4px 8px; border-radius: 4px; }
+    #reviewList li.pending { background: #fff3cd; }
+    #reviewList li.failed { background: #fdecea; }
+    #reviewList label { display: flex; align-items: center; gap: 8px; }
+    .row-error { color: #c62828; font-size: 0.9em; }
+  </style>
+</head>
+<body>
+
+  <div id="authContainer"></div>
+
+  <h2>Review Non-Senders</h2>
+  <p>Families we send a card to who haven't sent us one. Uncheck a family to stop sending to them, then save.</p>
+
+  <div id="status" class="status"></div>
+
+  <div id="content" style="display:none;">
+    <div id="summary"></div>
+    <ul id="reviewList"></ul>
+    <div class="btn-group">
+      <button id="saveBtn" disabled>Save changes</button>
+      <button id="resetBtn" disabled>Reset</button>
+    </div>
+  </div>
+
+  <div id="backHome" style="margin-top: 16px;">
+    <a href="/addressbook/index.html">&larr; Back to Address Book</a>
+  </div>
+
+  <script>
+    // rows: { entry, checked, error }
+    let rows = [];
+
+    async function checkAuth() {
+      const authDiv = document.getElementById('authContainer');
+      try {
+        const res = await fetch('/.auth/me');
+        const data = await res.json();
+        const user = data?.clientPrincipal;
+
+        if (!user) {
+          authDiv.innerHTML = `
+            <div class="auth-bar">
+              <span>You must sign in to review address book entries.</span>
+              <button id="signInBtn">Sign in with Microsoft</button>
+            </div>`;
+          document.getElementById('signInBtn').onclick = () => {
+            window.location.href = '/.auth/login/aad?post_login_redirect_uri=' +
+              encodeURIComponent(window.location.pathname);
+          };
+          return false;
+        }
+
+        authDiv.innerHTML = `
+          <div class="auth-bar">
+            <span>Signed in as <strong>${user.userDetails}</strong></span>
+            <button id="signOutBtn">Sign out</button>
+          </div>`;
+        document.getElementById('signOutBtn').onclick = () => {
+          window.location.href = '/.auth/logout?post_logout_redirect_uri=' +
+            encodeURIComponent(window.location.pathname);
+        };
+        return true;
+      } catch (err) {
+        authDiv.textContent = 'Error checking authentication.';
+        console.error(err);
+        return false;
+      }
+    }
+
+    function showStatus(msg, kind) {
+      const s = document.getElementById('status');
+      s.textContent = msg;
+      s.className = 'status' + (kind ? ' ' + kind : '');
+    }
+
+    function entryLabel(entry) {
+      return entry.MailingName ||
+        `${entry.FirstName ?? ''} ${entry.LastName ?? ''}`.trim() ||
+        '(Unnamed Entry)';
+    }
+
+    function sortKey(entry) {
+      return [(entry.LastName || '').toLowerCase(), (entry.FirstName || '').toLowerCase()];
+    }
+
+    async function load() {
+      showStatus('Loading address book entries…');
+      const res = await fetch('/api/AddressBookReadAll');
+      if (!res.ok) throw new Error(`API returned ${res.status}`);
+      const all = await res.json();
+
+      rows = all
+        .filter(e => e.HolidayCard && !e.HolidayCardReceived)
+        .sort((a, b) => {
+          const [al, af] = sortKey(a), [bl, bf] = sortKey(b);
+          return al.localeCompare(bl) || af.localeCompare(bf);
+        })
+        .map(entry => ({ entry, checked: true, error: null }));
+
+      showStatus('');
+      document.getElementById('content').style.display = 'block';
+      render();
+    }
+
+    function pendingCount() {
+      return rows.filter(r => !r.checked).length;
+    }
+
+    function render() {
+      const list = document.getElementById('reviewList');
+      list.innerHTML = '';
+
+      rows.forEach((row, i) => {
+        const li = document.createElement('li');
+        if (row.error) li.className = 'failed';
+        else if (!row.checked) li.className = 'pending';
+
+        const label = document.createElement('label');
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = row.checked;
+        cb.onchange = () => {
+          row.checked = cb.checked;
+          row.error = null;
+          updateControls();
+          li.className = cb.checked ? '' : 'pending';
+          const err = li.querySelector('.row-error');
+          if (err) err.remove();
+        };
+        label.appendChild(cb);
+
+        const link = document.createElement('a');
+        link.href = `/addressbook/edit.html?id=${encodeURIComponent(row.entry.Id)}`;
+        link.textContent = entryLabel(row.entry);
+        label.appendChild(link);
+        li.appendChild(label);
+
+        if (row.error) {
+          const err = document.createElement('div');
+          err.className = 'row-error';
+          err.textContent = row.error;
+          li.appendChild(err);
+        }
+        list.appendChild(li);
+      });
+
+      document.getElementById('summary').textContent =
+        `${rows.length} famil${rows.length === 1 ? 'y' : 'ies'} we send to who haven't sent us a card.`;
+      updateControls();
+    }
+
+    function updateControls() {
+      const n = pendingCount();
+      const save = document.getElementById('saveBtn');
+      save.disabled = n === 0;
+      save.textContent = n === 0 ? 'Save changes' : `Save ${n} change${n === 1 ? '' : 's'}`;
+      document.getElementById('resetBtn').disabled = n === 0;
+    }
+
+    function reset() {
+      rows.forEach(r => { r.checked = true; r.error = null; });
+      showStatus('');
+      render();
+    }
+
+    async function saveAll() {
+      const saveBtn = document.getElementById('saveBtn');
+      const resetBtn = document.getElementById('resetBtn');
+      saveBtn.disabled = true;
+      resetBtn.disabled = true;
+
+      const targets = rows.filter(r => !r.checked);
+      let saved = 0, failed = 0;
+
+      for (let i = 0; i < targets.length; i++) {
+        const row = targets[i];
+        showStatus(`Saving ${i + 1} of ${targets.length}…`);
+        try {
+          const res = await fetch('/api/AddressBookUpdateEntry', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ...row.entry, HolidayCard: false })
+          });
+          if (res.ok) {
+            saved++;
+            row.saved = true;
+          } else {
+            failed++;
+            row.error = res.status === 409
+              ? 'Changed by someone else since this page loaded. Reload to retry.'
+              : `Save failed (${res.status}).`;
+          }
+        } catch (err) {
+          console.error(err);
+          failed++;
+          row.error = 'Save failed (network error).';
+        }
+      }
+
+      // Saved rows no longer have HolidayCard set, so they leave the list.
+      rows = rows.filter(r => !r.saved);
+      render();
+
+      if (failed > 0) {
+        showStatus(`Saved ${saved}; ${failed} failed. Failed rows are still unchecked.`, 'error');
+      } else {
+        showStatus(`Saved ${saved} change${saved === 1 ? '' : 's'}.`, 'success');
+      }
+    }
+
+    document.getElementById('saveBtn').onclick = saveAll;
+    document.getElementById('resetBtn').onclick = reset;
+
+    (async function init() {
+      if (!(await checkAuth())) return;
+      try {
+        await load();
+      } catch (err) {
+        console.error(err);
+        showStatus('Failed to load address book entries.', 'error');
+      }
+    })();
+  </script>
+
+</body>
+</html>
