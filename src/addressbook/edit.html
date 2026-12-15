@@ -187,6 +187,8 @@
         });
 
         if (res.ok) {
+          // Adopt the saved entry (with its new VersionToken) so further edits don't hit a 409
+          currentEntry = await res.json();
           const params = new URLSearchParams(window.location.search);
           const id = params.get('id');
           const s = document.getElementById('status');
