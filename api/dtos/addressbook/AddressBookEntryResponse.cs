@@ -14,6 +14,7 @@ namespace Boltzenberg.Functions.Dtos.AddressBook
         string? MailingName,
         string? OtherPeople,
         bool HolidayCard,
+        bool HolidayCardReceived,
         string MailingLabel
     );
 }

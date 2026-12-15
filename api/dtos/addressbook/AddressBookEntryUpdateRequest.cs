@@ -13,6 +13,7 @@ namespace Boltzenberg.Functions.Dtos.AddressBook
         string? PhoneNumber,
         string? MailingName,
         string? OtherPeople,
-        bool HolidayCard
+        bool HolidayCard,
+        bool HolidayCardReceived = false
     );
 }

@@ -17,6 +17,7 @@ namespace Boltzenberg.Functions.Storage.Documents
         public string? MailingName { get; set; }
         public string? OtherPeople { get; set; }
         public string? HolidayCard { get; set; }
+        public bool? HolidayCardReceived { get; set; }
 
         public AddressBookDocument()
             : base(PartitionKey)

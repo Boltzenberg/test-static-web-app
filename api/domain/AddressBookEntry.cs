@@ -14,6 +14,7 @@ namespace Boltzenberg.Functions.Domain
         public string? MailingName { get; init; }
         public string? OtherPeople { get; init; }
         public bool HolidayCard { get; init; }
+        public bool HolidayCardReceived { get; init; }
 
         public string MailingLabel => string.Join("\n",
             new[] { MailingName ?? $"{FirstName} {LastName}", Street,

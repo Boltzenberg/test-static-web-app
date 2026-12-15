@@ -25,6 +25,7 @@ namespace ApiTests.Dtos
                 MailingName: null,
                 OtherPeople: null,
                 HolidayCard: false,
+                HolidayCardReceived: false,
                 MailingLabel: "John Doe\n123 Main St\nSpringfield, IL 62701"
             );
 
@@ -80,6 +81,7 @@ namespace ApiTests.Dtos
                 MailingName: null,
                 OtherPeople: null,
                 HolidayCard: true,
+                HolidayCardReceived: false,
                 MailingLabel: "Jane Smith\n456 Oak Ave\nChicago, IL 60601"
             );
 

@@ -48,6 +48,13 @@
       <button onclick="exportHolidayCardCsv()">Export as Mail Merge CSV</button>
     </div>
     <div id="holidayCardDiv"></div>
+
+    <h3>Cards Received</h3>
+    <div class="btn-group">
+      <button onclick="displayReceivedPreview()">View Cards Received</button>
+      <button id="clearReceivedBtn" class="btn-danger" onclick="clearAllReceived()">Clear all received flags</button>
+    </div>
+    <div id="receivedDiv"></div>
   </section>
 
   <script>
@@ -190,12 +197,17 @@
         ? `<div><span class="holiday-badge">&#10003; Holiday Card</span></div>`
         : '';
 
+      const receivedHtml = entry.HolidayCardReceived
+        ? `<div><span class="holiday-badge">&#10003; Card received from them</span></div>`
+        : '';
+
       addressDisplayDiv.innerHTML = `
         <div class="address-card">
           <div class="name">${name}</div>
           ${addrLines.map(l => `<div>${l}</div>`).join('')}
           ${phoneHtml}
           ${holidayHtml}
+          ${receivedHtml}
         </div>`;
 
       linksDiv.innerHTML = `
@@ -248,6 +260,71 @@
         list.appendChild(li);
       }
       container.appendChild(list);
+    }
+
+    function entryLabel(entry) {
+      return entry.MailingName ||
+        `${entry.FirstName ?? ''} ${entry.LastName ?? ''}`.trim() ||
+        '(Unnamed Entry)';
+    }
+
+    function displayReceivedPreview() {
+      const container = document.getElementById('receivedDiv');
+      container.innerHTML = '';
+
+      const received = addressEntries.filter(e => e.HolidayCardReceived);
+      const summary = document.createElement('p');
+      summary.textContent = `${received.length} entr${received.length === 1 ? 'y' : 'ies'} sent us a card.`;
+      container.appendChild(summary);
+
+      if (received.length === 0) return;
+
+      const list = document.createElement('ul');
+      for (const entry of received) {
+        const li = document.createElement('li');
+        const link = document.createElement('a');
+        link.href = `/addressbook/edit.html?id=${encodeURIComponent(entry.Id)}`;
+        link.textContent = entryLabel(entry);
+        li.appendChild(link);
+        list.appendChild(li);
+      }
+      container.appendChild(list);
+    }
+
+    async function clearAllReceived() {
+      const count = addressEntries.filter(e => e.HolidayCardReceived).length;
+      if (count === 0) {
+        document.getElementById('receivedDiv').textContent = 'No entries are marked as received.';
+        return;
+      }
+      if (!confirm(`Clear the "card received" flag on ${count} entr${count === 1 ? 'y' : 'ies'}? This cannot be undone.`)) return;
+
+      const btn = document.getElementById('clearReceivedBtn');
+      const status = document.getElementById('status');
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/AddressBookClearHolidayCardsReceived', { method: 'POST' });
+        if (!res.ok) throw new Error(`API returned ${res.status}`);
+        const result = await res.json();
+
+        const selectedId = document.getElementById('addressDropdown').value;
+        await loadAddressBook();
+        if (selectedId && addressEntries.some(x => x.Id === selectedId)) {
+          document.getElementById('addressDropdown').value = selectedId;
+          showAddress(addressEntries.find(x => x.Id === selectedId));
+        }
+        document.getElementById('receivedDiv').innerHTML = '';
+
+        status.textContent = result.Failed > 0
+          ? `Cleared ${result.Cleared}; ${result.Failed} could not be cleared (changed by someone else). Run it again.`
+          : `Cleared ${result.Cleared} entr${result.Cleared === 1 ? 'y' : 'ies'}.`;
+        status.className = result.Failed > 0 ? 'status error' : 'status success';
+      } catch (err) {
+        console.error(err);
+        status.textContent = 'Failed to clear received flags.';
+        status.className = 'status error';
+      }
+      btn.disabled = false;
     }
 
     document.getElementById('addressDropdown').addEventListener('change', (e) => {

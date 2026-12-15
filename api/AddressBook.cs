@@ -41,7 +41,8 @@ public class AddressBook
             PhoneNumber = req.PhoneNumber,
             MailingName = req.MailingName,
             OtherPeople = req.OtherPeople,
-            HolidayCard = HolidayCardToDoc(req.HolidayCard)
+            HolidayCard = HolidayCardToDoc(req.HolidayCard),
+            HolidayCardReceived = req.HolidayCardReceived
         };
 
     private static AddressBookDocument DocumentFromUpdateRequest(AddressBookEntryUpdateRequest req)
@@ -59,7 +60,8 @@ public class AddressBook
             PhoneNumber = req.PhoneNumber,
             MailingName = req.MailingName,
             OtherPeople = req.OtherPeople,
-            HolidayCard = HolidayCardToDoc(req.HolidayCard)
+            HolidayCard = HolidayCardToDoc(req.HolidayCard),
+            HolidayCardReceived = req.HolidayCardReceived
         };
 
     private static AddressBookEntryResponse ResponseFromDocument(AddressBookDocument doc)
@@ -78,7 +80,8 @@ public class AddressBook
             PhoneNumber = doc.PhoneNumber,
             MailingName = doc.MailingName,
             OtherPeople = doc.OtherPeople,
-            HolidayCard = holidayCard
+            HolidayCard = holidayCard,
+            HolidayCardReceived = doc.HolidayCardReceived ?? false
         };
 
         return new AddressBookEntryResponse(
@@ -95,6 +98,7 @@ public class AddressBook
             MailingName: doc.MailingName,
             OtherPeople: doc.OtherPeople,
             HolidayCard: holidayCard,
+            HolidayCardReceived: doc.HolidayCardReceived ?? false,
             MailingLabel: domain.MailingLabel
         );
     }
@@ -283,6 +287,28 @@ public class AddressBook
         }
     }
 
+    [Function("AddressBookClearHolidayCardsReceived")]
+    public async Task<IActionResult> AddressBookClearHolidayCardsReceivedUnwrapped([HttpTrigger(AuthorizationLevel.Anonymous, "post")] HttpRequest req) =>
+        await LogBuffer.Wrap("AddressBookClearHolidayCardsReceived", req, AddressBookClearHolidayCardsReceived);
+    private async Task<IActionResult> AddressBookClearHolidayCardsReceived(HttpRequest req, LogBuffer log)
+    {
+        if (!await AuthZChecker.IsAuthorizedForAddressBook(req))
+        {
+            log.Error("No auth header found");
+            return new UnauthorizedObjectResult("No auth header found");
+        }
+
+        var result = await AddressBookHolidayCards.ClearReceivedAsync(_store);
+        if (result == null)
+        {
+            log.Error("Failed to read the entries");
+            return new BadRequestResult();
+        }
+
+        log.Info("Cleared holiday-card-received on {0} entries ({1} failed)", result.Cleared, result.Failed);
+        return new OkObjectResult(JsonSerializer.Serialize(result));
+    }
+
     [Function("AddressBookGetCanned")]
     public async Task<IActionResult> AddressBookGetCannedUnwrapped([HttpTrigger(AuthorizationLevel.Anonymous, "get")] HttpRequest req) =>
         await LogBuffer.Wrap("AddressBookGetCanned", req, AddressBookGetCanned);
@@ -303,7 +329,8 @@ public class AddressBook
             PhoneNumber = "123.456.7890",
             MailingName = "Mr. and Mrs. Name",
             OtherPeople = "Other",
-            HolidayCard = "Yes"
+            HolidayCard = "Yes",
+            HolidayCardReceived = true
         };
         return new OkObjectResult(JsonSerializer.Serialize(ResponseFromDocument(doc)));
     }
