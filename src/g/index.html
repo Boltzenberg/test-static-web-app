@@ -120,24 +120,15 @@
         (checked > 0 ? `, ${checked} checked` : '') + ')';
     }
 
-    const COLLAPSED_KEY = () => 'grocery-collapsed-' + LIST_ID;
+    // Collapsed sections survive list updates within this page load, but not a refresh
+    const collapsedKeys = new Set();
 
     function loadCollapsed() {
-      try {
-        return new Set(JSON.parse(localStorage.getItem(COLLAPSED_KEY()) || '[]'));
-      } catch {
-        return new Set();
-      }
+      return collapsedKeys;
     }
 
     function saveCollapsedState(key, isCollapsed) {
-      const collapsed = loadCollapsed();
-      if (isCollapsed) collapsed.add(key); else collapsed.delete(key);
-      try {
-        localStorage.setItem(COLLAPSED_KEY(), JSON.stringify(Array.from(collapsed)));
-      } catch {
-        // Storage unavailable; collapsed state just won't persist
-      }
+      if (isCollapsed) collapsedKeys.add(key); else collapsedKeys.delete(key);
     }
 
     document.getElementById('checkboxContainer').addEventListener('change', (event) => {
