@@ -27,6 +27,20 @@
       line-height: 1.6;
     }
 
+    #checkboxContainer details {
+      margin: 6px 0;
+    }
+
+    #checkboxContainer summary {
+      cursor: pointer;
+      font-weight: bold;
+      padding: 4px 0;
+    }
+
+    #checkboxContainer details > .checkbox-item {
+      margin-left: 20px;
+    }
+
     #loadingIndicator {
       text-align: center;
       padding: 20px;
@@ -69,6 +83,68 @@
       s.className = msg ? ('status ' + (isError ? 'error' : '')) : 'status';
     }
 
+    // Group key: the first whitespace-delimited word, lowercased, with every
+    // non-alphanumeric character removed. Words with nothing left share the '' key.
+    function prefixKey(item) {
+      const firstWord = item.trim().split(/\s+/)[0] ?? '';
+      return firstWord.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
+    }
+
+    function prefixTitle(item) {
+      const firstWord = item.trim().split(/\s+/)[0] ?? '';
+      return firstWord.replace(/[^\p{L}\p{N}]/gu, '') || 'Other';
+    }
+
+    function groupItems(items) {
+      const byKey = new Map();
+      items.forEach(item => {
+        const key = prefixKey(item);
+        if (!byKey.has(key)) byKey.set(key, { key, title: prefixTitle(item), items: [] });
+        byKey.get(key).items.push(item);
+      });
+
+      const groups = Array.from(byKey.values());
+      groups.forEach(g => g.items.sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase())));
+      // Alphabetical by prefix, with the no-prefix group last
+      groups.sort((a, b) => {
+        if (!a.key !== !b.key) return a.key ? -1 : 1;
+        return a.key.localeCompare(b.key);
+      });
+      return groups;
+    }
+
+    function updateSummary(details) {
+      const summary = details.querySelector('summary');
+      const checked = details.querySelectorAll('input[type="checkbox"]:checked').length;
+      summary.textContent = `${summary.dataset.title} (${summary.dataset.count}` +
+        (checked > 0 ? `, ${checked} checked` : '') + ')';
+    }
+
+    const COLLAPSED_KEY = () => 'grocery-collapsed-' + LIST_ID;
+
+    function loadCollapsed() {
+      try {
+        return new Set(JSON.parse(localStorage.getItem(COLLAPSED_KEY()) || '[]'));
+      } catch {
+        return new Set();
+      }
+    }
+
+    function saveCollapsedState(key, isCollapsed) {
+      const collapsed = loadCollapsed();
+      if (isCollapsed) collapsed.add(key); else collapsed.delete(key);
+      try {
+        localStorage.setItem(COLLAPSED_KEY(), JSON.stringify(Array.from(collapsed)));
+      } catch {
+        // Storage unavailable; collapsed state just won't persist
+      }
+    }
+
+    document.getElementById('checkboxContainer').addEventListener('change', (event) => {
+      const details = event.target.closest('details');
+      if (details) updateSummary(details);
+    });
+
     function updateCheckboxes(response) {
       const groceryListItems = response.Items ?? response;
       const container = document.getElementById('checkboxContainer');
@@ -83,26 +159,41 @@
         empty.textContent = 'Your list is empty \u2014 add something above!';
         container.appendChild(empty);
       } else {
-        groceryListItems.sort((a, b) =>
-          a.toLowerCase().localeCompare(b.toLowerCase())
-        );
+        const groups = groupItems(groceryListItems);
+        const collapsed = loadCollapsed();
+        let index = 0;
 
-        groceryListItems.forEach((item, index) => {
-          const wrapper = document.createElement('div');
-          wrapper.className = 'checkbox-item';
+        groups.forEach(group => {
+          const details = document.createElement('details');
+          details.dataset.key = group.key;
+          details.open = !collapsed.has(group.key);
+          details.addEventListener('toggle', () => saveCollapsedState(group.key, !details.open));
 
-          const checkbox = document.createElement('input');
-          checkbox.type = 'checkbox';
-          checkbox.id = 'checkbox' + index;
-          checkbox.dataset.item = item;
+          const summary = document.createElement('summary');
+          summary.dataset.title = group.title;
+          summary.dataset.count = group.items.length;
+          details.appendChild(summary);
 
-          const label = document.createElement('label');
-          label.htmlFor = checkbox.id;
-          label.textContent = item;
+          group.items.forEach(item => {
+            const wrapper = document.createElement('div');
+            wrapper.className = 'checkbox-item';
 
-          wrapper.appendChild(checkbox);
-          wrapper.appendChild(label);
-          container.appendChild(wrapper);
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.id = 'checkbox' + index++;
+            checkbox.dataset.item = item;
+
+            const label = document.createElement('label');
+            label.htmlFor = checkbox.id;
+            label.textContent = item;
+
+            wrapper.appendChild(checkbox);
+            wrapper.appendChild(label);
+            details.appendChild(wrapper);
+          });
+
+          updateSummary(details);
+          container.appendChild(details);
         });
       }
 
