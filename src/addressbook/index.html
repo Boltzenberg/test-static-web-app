@@ -198,18 +198,29 @@
         ? `<div><span class="holiday-badge">&#10003; Holiday Card</span></div>`
         : '';
 
-      const receivedHtml = entry.HolidayCardReceived
-        ? `<div><span class="holiday-badge">&#10003; Card received from them</span></div>`
+      const otherHtml = entry.OtherPeople
+        ? `<div class="meta">Also living there: ${escapeHtml(entry.OtherPeople)}</div>`
         : '';
+
+      const receivedHtml = `
+        <div>
+          <label>
+            <input type="checkbox" id="receivedCheckbox" ${entry.HolidayCardReceived ? 'checked' : ''}>
+            Card received from them
+          </label>
+        </div>`;
 
       addressDisplayDiv.innerHTML = `
         <div class="address-card">
           <div class="name">${name}</div>
           ${addrLines.map(l => `<div>${l}</div>`).join('')}
           ${phoneHtml}
+          ${otherHtml}
           ${holidayHtml}
           ${receivedHtml}
         </div>`;
+
+      document.getElementById('receivedCheckbox').onchange = (ev) => setReceived(entry, ev.target);
 
       linksDiv.innerHTML = `
         <div class="btn-group">
@@ -217,6 +228,48 @@
           <a class="btn" href="/addressbook/add.html">Add new entry</a>
           <a class="btn" href="${googleMapsUrl(entry)}" target="_blank" rel="noopener">Map it!</a>
         </div>`;
+    }
+
+    function escapeHtml(text) {
+      const d = document.createElement('div');
+      d.textContent = text;
+      return d.innerHTML;
+    }
+
+    async function setReceived(entry, checkbox) {
+      const status = document.getElementById('status');
+      const wanted = checkbox.checked;
+      checkbox.disabled = true;
+      try {
+        const res = await fetch('/api/AddressBookUpdateEntry', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...entry, HolidayCardReceived: wanted })
+        });
+        if (!res.ok) {
+          checkbox.checked = !wanted;
+          status.textContent = res.status === 409
+            ? 'Save failed: someone else updated this entry. Please reload.'
+            : 'Failed to save the received flag.';
+          status.className = 'status error';
+          return;
+        }
+        // Adopt the saved entry so its new VersionToken is used for later saves
+        const saved = await res.json();
+        const i = addressEntries.findIndex(x => x.Id === entry.Id);
+        if (i >= 0) addressEntries[i] = saved;
+        status.textContent = '';
+        status.className = 'status';
+        // Re-render only if this entry is still the one on screen
+        if (document.getElementById('addressDropdown').value === saved.Id) showAddress(saved);
+      } catch (err) {
+        console.error(err);
+        checkbox.checked = !wanted;
+        status.textContent = 'Error saving the received flag.';
+        status.className = 'status error';
+      } finally {
+        checkbox.disabled = false;
+      }
     }
 
     function exportHolidayCardCsv() {
